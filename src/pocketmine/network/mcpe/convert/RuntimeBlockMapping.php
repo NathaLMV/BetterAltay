@@ -46,6 +46,8 @@ final class RuntimeBlockMapping{
 	/** @var CompoundTag[]|null */
 	private static $bedrockKnownStates = null;
 	private static array $skullMapping;
+	/** @var bool */
+	private static $hasCustomStates = false;
 
 	private function __construct(){
 		//NOOP
@@ -170,5 +172,59 @@ final class RuntimeBlockMapping{
 
 	public static function getSkullMapping() : array{
 		return self::$skullMapping;
+	}
+
+	/**
+	 * Returns whether a plugin has injected custom block states in to the palette.
+	 *
+	 * When this is true, chunks have to be sent to the client using the paletted subchunk format, because the legacy
+	 * format has no way of describing blocks which the client doesn't know a legacy ID for.
+	 */
+	public static function hasCustomStates() : bool{
+		return self::$hasCustomStates;
+	}
+
+	/**
+	 * @internal
+	 *
+	 * Replaces the block palette and its legacy mappings. This is intended for plugins which register custom blocks;
+	 * the provided arrays must also contain all of the vanilla states, in the order the client expects them in.
+	 *
+	 * @param CompoundTag[] $bedrockKnownStates
+	 * @param int[]         $legacyToRuntimeMap
+	 * @param int[]         $runtimeToLegacyMap
+	 * @param int[][]       $skullMapping
+	 *
+	 * @phpstan-param array<int, CompoundTag> $bedrockKnownStates
+	 * @phpstan-param array<int, int>         $legacyToRuntimeMap
+	 * @phpstan-param array<int, int>         $runtimeToLegacyMap
+	 * @phpstan-param array<string, array<int, int>> $skullMapping
+	 */
+	public static function setCustomStates(array $bedrockKnownStates, array $legacyToRuntimeMap, array $runtimeToLegacyMap, array $skullMapping) : void{
+		self::$bedrockKnownStates = $bedrockKnownStates;
+		self::$legacyToRuntimeMap = $legacyToRuntimeMap;
+		self::$runtimeToLegacyMap = $runtimeToLegacyMap;
+		self::$skullMapping = $skullMapping;
+		self::$hasCustomStates = true;
+	}
+
+	/**
+	 * @internal
+	 * @return int[]
+	 * @phpstan-return array<int, int>
+	 */
+	public static function getLegacyToRuntimeMap() : array{
+		self::lazyInit();
+		return self::$legacyToRuntimeMap;
+	}
+
+	/**
+	 * @internal
+	 * @return int[]
+	 * @phpstan-return array<int, int>
+	 */
+	public static function getRuntimeToLegacyMap() : array{
+		self::lazyInit();
+		return self::$runtimeToLegacyMap;
 	}
 }

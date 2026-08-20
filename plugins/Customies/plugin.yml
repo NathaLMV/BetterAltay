@@ -1,0 +1,14 @@
+name: Customies
+description: Custom blocks, items and entities support for BetterAltay (PocketMine-MP 3.x API).
+main: customiesdevs\customies\Customies
+src-namespace-prefix: customiesdevs\customies
+version: 1.4.0-BetterAltay
+api: [3.28.0]
+
+authors:
+  - DenielWorld
+  - TwistedAsylumMC
+contributors:
+  - JackNoordhuis
+  - Unickorn
+  - abimek

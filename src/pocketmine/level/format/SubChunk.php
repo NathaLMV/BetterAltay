@@ -23,10 +23,14 @@ declare(strict_types=1);
 
 namespace pocketmine\level\format;
 
+use pocketmine\network\mcpe\convert\RuntimeBlockMapping;
+use pocketmine\utils\Binary;
 use function assert;
 use function chr;
 use function define;
 use function defined;
+use function count;
+use function intdiv;
 use function ord;
 use function str_repeat;
 use function strlen;
@@ -39,6 +43,11 @@ if(!defined(__NAMESPACE__ . '\ZERO_NIBBLE_ARRAY')){
 
 class SubChunk implements SubChunkInterface{
 	private const ZERO_NIBBLE_ARRAY = ZERO_NIBBLE_ARRAY;
+
+	/**
+	 * Bits-per-block values accepted by the client's paletted subchunk format, in ascending order.
+	 */
+	private const PALETTE_BITS_PER_BLOCK = [1, 2, 3, 4, 5, 6, 8, 16];
 
 	/** @var string */
 	protected $ids;
@@ -216,7 +225,58 @@ class SubChunk implements SubChunkInterface{
 	}
 
 	public function networkSerialize() : string{
+		if(RuntimeBlockMapping::hasCustomStates()){
+			//Custom blocks have no legacy ID/meta the client knows about, so the paletted format has to be used to be
+			//able to describe them. The legacy format is kept as the default to avoid the encoding cost when no plugin
+			//registered any custom blocks.
+			return $this->networkSerializeAsPalette();
+		}
 		return "\x00" . $this->ids . $this->data;
+	}
+
+	/**
+	 * Encodes this subchunk using the paletted format (version 8, one storage layer) with network runtime IDs.
+	 */
+	private function networkSerializeAsPalette() : string{
+		$palette = [];
+		$indexes = [];
+		for($i = 0; $i < 4096; ++$i){
+			$id = ord($this->ids[$i]);
+			$meta = (ord($this->data[$i >> 1]) >> (($i & 1) << 2)) & 0xf;
+			$runtimeId = RuntimeBlockMapping::toStaticRuntimeId($id, $meta);
+			$index = $palette[$runtimeId] ?? null;
+			if($index === null){
+				$index = count($palette);
+				$palette[$runtimeId] = $index;
+			}
+			$indexes[$i] = $index;
+		}
+
+		$paletteSize = count($palette);
+		$bitsPerBlock = 16;
+		foreach(self::PALETTE_BITS_PER_BLOCK as $bits){
+			if((1 << $bits) >= $paletteSize){
+				$bitsPerBlock = $bits;
+				break;
+			}
+		}
+		$blocksPerWord = intdiv(32, $bitsPerBlock);
+
+		$result = "\x08" . "\x01" . chr(($bitsPerBlock << 1) | 1);
+		for($offset = 0; $offset < 4096;){
+			$word = 0;
+			for($shift = 0; $shift < $blocksPerWord and $offset < 4096; ++$shift, ++$offset){
+				$word |= $indexes[$offset] << ($bitsPerBlock * $shift);
+			}
+			$result .= Binary::writeLInt($word);
+		}
+
+		$result .= Binary::writeVarInt($paletteSize);
+		foreach($palette as $runtimeId => $index){
+			$result .= Binary::writeVarInt($runtimeId);
+		}
+
+		return $result;
 	}
 
 	/**

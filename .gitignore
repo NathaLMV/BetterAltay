@@ -2,6 +2,7 @@ players/*
 worlds/*
 plugin_data/*
 plugins/*
+!plugins/Customies/
 bin*/*
 maps/*
 timings/*
